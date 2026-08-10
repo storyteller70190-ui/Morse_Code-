@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+<title>Morse Master</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #ddd; }
+  .app-shell {
+    --radius: 18px;
+    max-width: 480px;
+    min-height: 100vh;
+    margin: 0 auto;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    position: relative;
+    overflow-x: hidden;
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+  .app-shell * { box-sizing: border-box; }
+  button, input { font-family: inherit; }
+  .screen {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px 40px;
+    animation: screenIn 0.28s ease;
+  }
+  @keyframes screenIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ---------- top bar / stats ---------- */
+  .top-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .stat-pill {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--card); border: 2px solid var(--border);
+    border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 14px;
+  }
+  .icon-btn {
+    margin-left: auto; background: var(--card); border: 2px solid var(--border);
+    border-radius: 12px; width: 40px; height: 40px; display: flex; align-items: center;
+    justify-content: center; color: var(--text); cursor: pointer; transition: transform 0.15s ease;
+    font-size: 18px; line-height: 1;
+  }
+  .icon-btn:hover { transform: scale(1.06); }
+  .icon-btn:active { transform: scale(0.94); }
+
+  .path-header { text-align: center; margin: 14px 0 10px; }
+  .path-header h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
+  .path-header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+  /* ---------- path map ---------- */
+  .path-map { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 0 40px; position: relative; }
+  .path-row { display: flex; width: 100%; justify-content: center; }
+  .path-node-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 14px 0; }
+  .path-node {
+    width: 84px; height: 84px; border-radius: 50%; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 0 var(--shadow); transition: transform 0.12s ease, box-shadow 0.12s ease;
+    color: var(--on-primary); font-size: 28px;
+  }
+  .path-node:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--shadow); }
+  .path-node.locked { background: var(--locked); color: var(--locked-text); cursor: not-allowed; box-shadow: 0 6px 0 var(--shadow); }
+  .path-node.unlocked { background: var(--primary); animation: pulse 1.8s infinite; }
+  .path-node.completed { background: var(--accent); }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 6px 0 var(--shadow), 0 0 0 0 rgba(88,204,2,0.4); }
+    50% { box-shadow: 0 6px 0 var(--shadow), 0 0 0 10px rgba(88,204,2,0); }
+  }
+  .path-node-label { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .path-node-label strong { font-size: 14px; }
+  .path-node-label span { font-size: 12px; color: var(--muted); }
+  .path-owl { margin-top: 10px; opacity: 0.9; }
+
+  /* ---------- modal ---------- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    display: flex; align-items: flex-end; justify-content: center; z-index: 50;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal-card {
+    background: var(--card); width: 100%; max-width: 480px; border-radius: 24px 24px 0 0;
+    padding: 28px 24px 32px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    position: relative; animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .modal-close {
+    position: absolute; top: 16px; right: 16px; background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: 20px;
+  }
+  .modal-card h2 { margin: 6px 0 0; font-size: 22px; }
+  .modal-subtitle { margin: 0; color: var(--muted); }
+  .unit-chip-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0 20px; }
+  .unit-chip {
+    background: var(--bg); border: 2px solid var(--border); border-radius: 10px;
+    padding: 6px 12px; font-weight: 700; font-size: 15px;
+  }
+
+  /* ---------- buttons ---------- */
+  .big-btn {
+    width: 100%; padding: 15px; border-radius: 16px; border: none; font-size: 16px;
+    font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 var(--shadow); transition: transform 0.1s ease;
+    letter-spacing: 0.3px;
+  }
+  .big-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+  .big-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .primary-btn { background: var(--primary); color: var(--on-primary); }
+  .primary-btn:hover:not(:disabled) { background: var(--primary-dark); }
+  .ghost-btn { background: transparent; color: var(--accent); box-shadow: none; border: 2px solid var(--border); margin-top: 8px; }
+  .danger-btn { background: var(--wrong); color: #fff; }
+  .wrong-continue-btn { background: var(--wrong); color: #fff; }
+
+  /* ---------- lesson ---------- */
+  .lesson-top-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .progress-track { flex: 1; height: 14px; background: var(--locked); border-radius: 999px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.35s ease; }
+  .hearts-row, .hearts-infinite { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 16px; }
+  .heart-icon { font-size: 18px; }
+  .heart-full { color: var(--wrong); }
+  .heart-empty { color: var(--locked); }
+  .lesson-unit-tag { text-align: center; color: var(--muted); font-size: 13px; margin: 10px 0 4px; font-weight: 600; }
+
+  .exercise-body { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 20px; }
+  .exercise-instruction { font-size: 16px; font-weight: 700; text-align: center; margin: 0; }
+  .prompt-letter {
+    font-size: 56px; font-weight: 800; background: var(--card); border: 2px solid var(--border);
+    border-radius: 20px; padding: 10px 36px; min-width: 120px; text-align: center;
+  }
+  .replay-btn {
+    width: 84px; height: 84px; border-radius: 50%; background: var(--accent); border: none;
+    color: var(--on-primary); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    box-shadow: 0 5px 0 var(--accent-dark); transition: transform 0.1s ease; font-size: 30px;
+  }
+  .replay-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--accent-dark); }
+  .replay-btn.playing { opacity: 0.7; animation: pulse2 0.8s infinite; }
+  @keyframes pulse2 { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+  .option-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+  .option-btn {
+    background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 18px 10px;
+    font-size: 20px; font-weight: 700; cursor: pointer; transition: transform 0.1s ease, background 0.15s ease;
+    color: var(--text);
+  }
+  .option-btn:active:not(:disabled) { transform: scale(0.96); }
+  .option-btn.correct { background: var(--correct); color: #fff; border-color: var(--correct); }
+  .option-btn.wrong { background: var(--wrong); color: #fff; border-color: var(--wrong); }
+  .pattern-option { display: flex; align-items: center; justify-content: center; min-height: 64px; }
+
+  .text-input {
+    width: 100%; padding: 16px; border-radius: 14px; border: 2px solid var(--border);
+    font-size: 20px; text-align: center; background: var(--card); color: var(--text); font-weight: 700;
+    text-transform: uppercase;
+  }
+  .text-input:focus { outline: none; border-color: var(--accent); }
+  .text-input.correct { border-color: var(--correct); background: color-mix(in srgb, var(--correct) 15%, var(--card)); }
+  .text-input.wrong { border-color: var(--wrong); background: color-mix(in srgb, var(--wrong) 15%, var(--card)); }
+
+  .pattern-display {
+    min-height: 70px; width: 100%; display: flex; align-items: center; justify-content: center;
+    background: var(--card); border: 2px dashed var(--border); border-radius: 16px; padding: 12px;
+  }
+  .pattern-display.correct { border-color: var(--correct); border-style: solid; }
+  .pattern-display.wrong { border-color: var(--wrong); border-style: solid; }
+  .pattern-placeholder { color: var(--muted); font-size: 14px; }
+
+  .encode-btn-row { display: flex; gap: 10px; width: 100%; }
+  .encode-btn {
+    flex: 1; background: var(--card); border: 2px solid var(--border); border-radius: 14px;
+    padding: 14px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; color: var(--text); font-size: 11px; transition: transform 0.1s ease;
+  }
+  .encode-btn:active { transform: scale(0.94); }
+  .dot-shape { width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
+  .dash-shape { width: 26px; height: 10px; border-radius: 4px; background: var(--text); }
+  .eraser-glyph { font-size: 18px; }
+
+  .morse-pattern { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  .morse-pattern-lg { gap: 9px; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  .morse-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--text); }
+  .morse-dash { flex: 0 0 auto; width: 24px; height: 10px; border-radius: 4px; background: var(--text); }
+  .morse-pattern-lg .morse-dot { width: 14px; height: 14px; }
+  .morse-pattern-lg .morse-dash { width: 34px; height: 14px; }
+  .morse-gap { width: 10px; }
+  .option-btn.correct .morse-dot, .option-btn.correct .morse-dash,
+  .option-btn.wrong .morse-dot, .option-btn.wrong .morse-dash { background: #fff; }
+
+  /* ---------- feedback ---------- */
+  .flash-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 40; animation: flashFade 0.5s ease; }
+  .flash-correct { background: color-mix(in srgb, var(--correct) 22%, transparent); }
+  .flash-wrong { background: color-mix(in srgb, var(--wrong) 22%, transparent); animation: flashFade 0.5s ease, shake 0.4s ease; }
+  @keyframes flashFade { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes shake { 10%,90% { transform: translateX(-2px); } 20%,80% { transform: translateX(4px); } 30%,50%,70% { transform: translateX(-8px); } 40%,60% { transform: translateX(8px); } }
+
+  .feedback-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto;
+    padding: 16px 20px 24px; border-radius: 24px 24px 0 0; animation: slideUp 0.2s ease; z-index: 45;
+  }
+  .feedback-correct { background: color-mix(in srgb, var(--correct) 18%, var(--bg)); }
+  .feedback-wrong { background: color-mix(in srgb, var(--wrong) 18%, var(--bg)); }
+  .feedback-text { margin-bottom: 12px; font-size: 17px; }
+  .feedback-answer { margin-top: 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .feedback-answer-text { font-weight: 800; letter-spacing: 1px; }
+
+  /* ---------- complete / failed ---------- */
+  .complete-screen { align-items: center; justify-content: center; text-align: center; gap: 10px; }
+  .complete-screen h1 { font-size: 26px; margin: 10px 0 0; }
+  .complete-sub { color: var(--muted); margin: 0 0 10px; }
+  .confetti-wrap { animation: spin 3s linear infinite; font-size: 40px; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .stats-row { display: flex; gap: 16px; margin: 12px 0 24px; }
+  .stat-card {
+    background: var(--card); border: 2px solid var(--border); border-radius: 16px;
+    padding: 16px 26px; display: flex; flex-direction: column; align-items: center;
+  }
+  .stat-value { font-size: 26px; font-weight: 800; color: var(--primary); }
+  .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* ---------- settings ---------- */
+  .settings-top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .settings-top-bar h2 { margin: 0; font-size: 20px; }
+  .settings-list { display: flex; flex-direction: column; gap: 14px; }
+  .settings-row {
+    background: var(--card); border: 2px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; display: flex; align-items: center; gap: 12px;
+  }
+  .settings-row.column { flex-direction: column; align-items: stretch; gap: 10px; }
+  .settings-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .settings-row-title { font-weight: 700; font-size: 15px; }
+  .settings-row-desc { font-size: 12px; color: var(--muted); }
+  .toggle {
+    width: 52px; height: 30px; border-radius: 999px; border: none; cursor: pointer;
+    background: var(--locked); display: flex; align-items: center; padding: 3px; transition: background 0.2s ease;
+    color: var(--muted); flex-shrink: 0;
+  }
+  .toggle.on { background: var(--primary); justify-content: flex-end; color: #fff; }
+  .toggle.off { justify-content: flex-start; }
+  .toggle .toggle-knob {
+    background: #fff; border-radius: 50%; width: 22px; height: 22px; display: flex;
+    align-items: center; justify-content: center; color: var(--text); font-size: 12px;
+  }
+
+  .speed-slider { width: 100%; accent-color: var(--primary); }
+  .speed-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+  .pitch-row { display: flex; gap: 8px; }
+  .pitch-btn {
+    flex: 1; padding: 10px 4px; border-radius: 12px; border: 2px solid var(--border);
+    background: var(--bg); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .pitch-btn:active { transform: scale(0.95); }
+  .pitch-btn.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+
+  .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .theme-swatch-btn {
+    background: var(--bg); border: 2px solid var(--border); border-radius: 14px; padding: 10px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px; cursor: pointer; position: relative;
+    color: var(--text);
+  }
+  .theme-swatch-btn.active { border-color: var(--primary); }
+  .theme-swatch-preview { display: flex; gap: 4px; }
+  .theme-swatch-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.1); }
+  .theme-swatch-label { font-size: 12px; font-weight: 700; }
+  .theme-check { position: absolute; top: 10px; right: 10px; color: var(--primary); font-size: 14px; }
+
+  .profile-entry-screen { align-items: stretch; justify-content: flex-start; }
+  .profile-switch-link {
+    margin-top: 8px; background: none; border: none; color: var(--accent); font-size: 12px;
+    cursor: pointer; text-decoration: underline; padding: 0;
+  }
+  .profile-known-list { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+  .profile-chip {
+    background: var(--card); border: 2px solid var(--border); border-radius: 14px;
+    padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 8px;
+    color: var(--text);
+  }
+  .profile-chip-main {
+    flex: 1; min-width: 0; background: none; border: none; padding: 2px 0;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+    cursor: pointer; color: var(--text); text-align: left; font-family: inherit;
+    transition: transform 0.1s ease;
+  }
+  .profile-chip-main:active { transform: scale(0.98); }
+  .profile-chip-name { font-weight: 800; font-size: 16px; }
+  .profile-chip-meta { font-size: 12px; color: var(--muted); }
+  .profile-chip-icons { display: flex; gap: 6px; flex-shrink: 0; }
+  .profile-chip-icon-btn { width: 34px; height: 34px; font-size: 15px; }
+  .profile-chip-confirm { flex-direction: column; align-items: stretch; padding: 14px 16px; gap: 8px; }
+  .profile-chip-actions { display: flex; gap: 10px; margin-top: 4px; }
+  .profile-chip-actions .big-btn { margin: 0; }
+  .profile-settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .confirm-box { background: var(--bg); border: 2px solid var(--wrong); border-radius: 14px; padding: 12px; }
+  .confirm-box p { margin: 0 0 10px; font-size: 13px; }
+  .confirm-actions { display: flex; gap: 10px; }
+
+  .learn-section-title { margin: 12px 0 8px; font-size: 15px; font-weight: 800; color: var(--text); }
+  .learn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .learn-chip {
+    background: var(--card); border: 2px solid var(--border); border-radius: 14px;
+    padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; color: var(--text); transition: transform 0.1s ease;
+  }
+  .learn-chip:active { transform: scale(0.93); }
+  .learn-chip-letter { font-size: 18px; font-weight: 800; }
+  .learn-chip .morse-pattern { transform: scale(0.9); transform-origin: center; }
+  .learn-numbers { margin-top: 2px; }
+  @media (max-width: 380px) {
+    .learn-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .learn-chip { padding: 9px 3px; }
+  }
+
+  @media (max-width: 380px) {
+    .prompt-letter { font-size: 42px; padding: 10px 22px; }
+    .path-node { width: 72px; height: 72px; }
+  }
+
+  .app-shell.reduce-motion *,
+  .app-shell.reduce-motion *::before,
+  .app-shell.reduce-motion *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+    /* Mobile Morse pattern safety: never let dots/dashes escape their card */
+    .pattern-display, .learn-chip, .learn-card, .morse-card { min-width: 0; overflow: hidden; }
+    .pattern-display .morse-pattern, .learn-chip .morse-pattern { max-width: 100%; }
+    @media (max-width: 480px) {
+      .morse-pattern { gap: 4px; }
+      .morse-pattern-lg { gap: 6px; }
+      .morse-pattern-lg .morse-dash { width: 28px; }
+      .morse-pattern-lg .morse-dot { width: 12px; height: 12px; }
+      .morse-pattern-lg .morse-dash { height: 12px; }
+    }
+</style>
+</head>
+<body>
+<div id="app" class="app-shell"></div>
+
+<script>
+/* ============================== MORSE DATA ============================== */
+
+const MORSE = {
+  A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.",
+  H: "....", I: "..", J: ".---", K: "-.-", L: ".-..", M: "--", N: "-.",
+  O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-",
+  V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
+  "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-",
+  "5": ".....", "6": "-....", "7": "--...", "8": "---..", "9": "----.",
+  ".": ".-.-.-", ",": "--..--", "?": "..--..", "/": "-..-.", "-": "-....-",
+};
+
+function toMorse(item) {
+  return item
+    .toUpperCase()
+    .split("")
+    .map((ch) => MORSE[ch] || "")
+    .join(" ");
+}
+
+const UNITS = [
+  { id: 1, title: "Unit 1", subtitle: "First Signals", chars: ["E", "T", "A", "N"] },
+  { id: 2, title: "Unit 2", subtitle: "More Letters", chars: ["I", "M", "S", "O", "H", "R"] },
+  { id: 3, title: "Unit 3", subtitle: "Numbers", chars: ["1", "2", "3", "4", "5", "0"] },
+  { id: 4, title: "Unit 4", subtitle: "Punctuation", chars: [".", ",", "?", "/"] },
+  { id: 5, title: "Unit 5", subtitle: "Common Words", chars: ["SOS", "HI", "YES", "NO", "THE", "OK"] },
+];
+
+const ALL_ITEMS = UNITS.flatMap((u) => u.chars);
+
+const FULL_ALPHANUM = [
+  "A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z",
+  "0","1","2","3","4","5","6","7","8","9"
+];
+
+function findUnit(id) {
+  return UNITS.find((u) => u.id === id);
+}
+
+/* ============================== THEMES ============================== */
+
+const THEMES = {
+  classic: {
+    label: "Classic Green",
+    swatch: ["#58cc02", "#1cb0f6", "#ffffff"],
+    vars: {
+      "--bg": "#f7f7f5", "--card": "#ffffff", "--text": "#3c3c3c", "--muted": "#8a8a8a",
+      "--primary": "#58cc02", "--primary-dark": "#46a302", "--on-primary": "#ffffff",
+      "--accent": "#1cb0f6", "--accent-dark": "#0a91d1",
+      "--wrong": "#ff4b4b", "--wrong-dark": "#e53e3e", "--correct": "#58cc02",
+      "--locked": "#e5e5e5", "--locked-text": "#afafaf", "--border": "#e5e5e5", "--shadow": "#d7d7d5",
+    },
+  },
+  dark: {
+    label: "Dark Mode",
+    swatch: ["#131f24", "#58cc02", "#1cb0f6"],
+    vars: {
+      "--bg": "#131f24", "--card": "#1f2d33", "--text": "#f2f7f7", "--muted": "#8ea1a8",
+      "--primary": "#58cc02", "--primary-dark": "#46a302", "--on-primary": "#0d1b12",
+      "--accent": "#1cb0f6", "--accent-dark": "#0a91d1",
+      "--wrong": "#ff5b5b", "--wrong-dark": "#e53e3e", "--correct": "#58cc02",
+      "--locked": "#2a3940", "--locked-text": "#5c6f77", "--border": "#2a3940", "--shadow": "#0a1115",
+    },
+  },
+  ocean: {
+    label: "Ocean Blue",
+    swatch: ["#0aa1dd", "#00c2a8", "#eaf7fc"],
+    vars: {
+      "--bg": "#eaf7fc", "--card": "#ffffff", "--text": "#0b3d4e", "--muted": "#5b8695",
+      "--primary": "#0aa1dd", "--primary-dark": "#0884b5", "--on-primary": "#ffffff",
+      "--accent": "#00c2a8", "--accent-dark": "#009d88",
+      "--wrong": "#ff6b6b", "--wrong-dark": "#e14e4e", "--correct": "#0aa1dd",
+      "--locked": "#dbeef5", "--locked-text": "#9fc3d0", "--border": "#cdeaf3", "--shadow": "#cdeaf3",
+    },
+  },
+  sunset: {
+    label: "Sunset Retro",
+    swatch: ["#ff6b6b", "#ffa94d", "#2d1b4e"],
+    vars: {
+      "--bg": "#2d1b4e", "--card": "#3d2a63", "--text": "#ffe9d6", "--muted": "#c9a8e0",
+      "--primary": "#ff6b6b", "--primary-dark": "#e04f4f", "--on-primary": "#2d1b4e",
+      "--accent": "#ffa94d", "--accent-dark": "#e08a2e",
+      "--wrong": "#ff4b6e", "--wrong-dark": "#e0355a", "--correct": "#3ddc97",
+      "--locked": "#4a3a6b", "--locked-text": "#8b7bab", "--border": "#4a3a6b", "--shadow": "#1a0f2e",
+    },
+  },
+};
+
+/* ============================== UTILS ============================== */
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function pickDistractors(item, n, pool) {
+  const source = pool || ALL_ITEMS;
+  const sameKindPool = source.filter((x) =>
+    item.length > 1 ? x.length > 1 && x !== item : x.length === 1 && x !== item
+  );
+  return shuffle(sameKindPool).slice(0, n);
+}
+
+function makeExercise(type, item, pool) {
+  const morse = toMorse(item);
+  if (type === "multiple-choice") {
+    const options = shuffle([item, ...pickDistractors(item, 3, pool)]);
+    return { type, item, morse, options, correct: item, key: type + "-" + item + "-" + Math.random() };
+  }
+  if (type === "tap-match") {
+    const distractorMorses = pickDistractors(item, 3, pool).map(toMorse);
+    const options = shuffle([morse, ...distractorMorses]);
+    return { type, item, morse, options, correct: morse, key: type + "-" + item + "-" + Math.random() };
+  }
+  if (type === "listen-type") {
+    return { type, item, morse, correct: item, key: type + "-" + item + "-" + Math.random() };
+  }
+  return { type, item, morse, correct: morse, key: type + "-" + item + "-" + Math.random() };
+}
+
+function generateLesson(unit, pool) {
+  const items = unit.chars;
+  const n = Math.min(12, Math.max(8, items.length * 2));
+  const types = ["multiple-choice", "tap-match", "listen-type", "encode"];
+  const exercises = [];
+  for (let i = 0; i < n; i++) {
+    const item = items[i % items.length];
+    const typeIdx = (i + Math.floor(i / items.length)) % types.length;
+    exercises.push(makeExercise(types[typeIdx], item, pool));
+  }
+  return exercises;
+}
+
+function buildPlacementExercises() {
+  const order = shuffle(FULL_ALPHANUM);
+  return order.map((item, i) => makeExercise(i % 2 === 0 ? "multiple-choice" : "listen-type", item, FULL_ALPHANUM));
+}
+
+const ENCOURAGEMENTS_CORRECT = ["Nice!", "You're on fire!", "Great job!", "Sharp ears!", "Keep it up!", "Excellent!"];
+const ENCOURAGEMENTS_WRONG = ["Almost there!", "So close!", "Keep going!", "You'll get the next one!"];
+function randomOf(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+/* ============================== AUDIO ENGINE ============================== */
+
+let audioCtx = null;
+let morseTimeout = null;
+
+function getCtx() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function playBeepAt(ctx, startTime, duration, freq) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  const attack = Math.min(0.012, duration / 4);
+  gain.gain.setValueAtTime(0, startTime);
+  gain.gain.linearRampToValueAtTime(0.35, startTime + attack);
+  gain.gain.setValueAtTime(0.35, startTime + duration - attack);
+  gain.gain.linearRampToValueAtTime(0, startTime + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.01);
+}
+
+function dashDotDurations(wpm) {
+  const dot = 1.2 / wpm;
+  const dash = Math.max(dot * 3.5, 0.16);
+  return { dot, dash };
+}
+
+function pitchFreqFor(setting) {
+  return setting === "low" ? 440 : setting === "high" ? 820 : 620;
+}
+
+function playMorse(item, onDone) {
+  if (!state.settings.morseSoundOn) { if (onDone) onDone(); return; }
+  const ctx = getCtx();
+  const { dot, dash } = dashDotDurations(state.settings.wpm);
+  const freq = pitchFreqFor(state.settings.beepPitch);
+  let t = ctx.currentTime + 0.15;
+  const letters = item.toUpperCase().split("");
+  state.isPlayingMorse = true;
+  updateReplayButtons();
+  letters.forEach((ch) => {
+    const code = MORSE[ch] || "";
+    [...code].forEach((sym) => {
+      const dur = sym === "-" ? dash : dot;
+      playBeepAt(ctx, t, dur, freq);
+      t += dur + dot;
+    });
+    t += dot * 2;
+  });
+  const totalMs = (t - ctx.currentTime) * 1000;
+  if (morseTimeout) clearTimeout(morseTimeout);
+  morseTimeout = setTimeout(() => {
+    state.isPlayingMorse = false;
+    updateReplayButtons();
+    if (onDone) onDone();
+  }, totalMs);
+}
+
+function playSfx(kind) {
+  if (!state.settings.uiSfxOn) return;
+  const ctx = getCtx();
+  const t = ctx.currentTime;
+  if (kind === "correct") {
+    playBeepAt(ctx, t, 0.09, 880);
+    playBeepAt(ctx, t + 0.1, 0.13, 1180);
+  } else if (kind === "wrong") {
+    playBeepAt(ctx, t, 0.18, 220);
+  } else if (kind === "complete") {
+    playBeepAt(ctx, t, 0.09, 660);
+    playBeepAt(ctx, t + 0.1, 0.09, 880);
+    playBeepAt(ctx, t + 0.2, 0.16, 1100);
+  }
+}
+
+function playSymbol(sym) {
+  if (!state.settings.morseSoundOn) return;
+  const ctx = getCtx();
+  const { dot, dash } = dashDotDurations(state.settings.wpm);
+  const dur = sym === "-" ? dash : dot;
+  const freq = pitchFreqFor(state.settings.beepPitch);
+  playBeepAt(ctx, ctx.currentTime + 0.01, dur, freq);
+}
+
+function updateReplayButtons() {
+  document.querySelectorAll(".replay-btn").forEach((btn) => {
+    btn.disabled = state.isPlayingMorse;
+    btn.classList.toggle("playing", state.isPlayingMorse);
+  });
+}
+
+/* ============================== STATE ============================== */
+
+const INITIAL_UNIT_STATUS = UNITS.reduce((acc, u, idx) => {
+  acc[u.id] = idx === 0 ? "unlocked" : "locked";
+  return acc;
+}, {});
+
+let state = {
+  profileName: null,
+  profileNameDraft: "",
+  editingProfileName: null,
+  renameDraft: "",
+  confirmDeleteProfileName: null,
+  screen: "profileEntry",
+  settings: {
+    morseSoundOn: true,
+    uiSfxOn: true,
+    wpm: 18,
+    heartsOn: true,
+    theme: "classic",
+    autoPlayOn: true,
+    beepPitch: "mid",
+    colorblindMode: false,
+    reduceMotion: false,
+  },
+  xp: 0,
+  streak: 3,
+  streakUpdatedThisSession: false,
+  unitStatus: { ...INITIAL_UNIT_STATUS },
+
+  introUnitId: null,
+  activeUnitId: null,
+  mode: "unit", // 'unit' | 'placement' | 'weakpractice'
+  exercises: [],
+  exIndex: 0,
+  hearts: 5,
+  correctCount: 0,
+  exState: "answering",
+  lastCorrectAnswer: "",
+  quipText: "",
+  failed: false,
+  lastStats: null,
+  wrongItemsThisRun: [],
+  weakItems: [],
+  testScore: null,
+
+  typed: "",
+  selectedOption: null,
+  pattern: "",
+  isPlayingMorse: false,
+  autoPlayedKey: null,
+
+  confirmingReset: false,
+};
+
+/* ============================== SAVE / LOAD (localStorage, per-profile) ============================== */
+/* Profiles are local to this device/browser only - there is no server, account
+   system, or way to look up another person's real-world status or location.
+   Entering a name loads that name's saved practice stats on THIS device
+   (XP, streak, which units are done, and which unit they're currently on
+   in the lesson path) - nothing more. */
+
+const PROFILES_KEY = "morseMasterProfiles_v1";
+const LAST_PROFILE_KEY = "morseMasterLastProfile_v1";
+
+function loadAllProfiles() {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function normalizeProfileName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").slice(0, 40);
+}
+
+function saveProgress() {
+  if (!state.profileName) return;
+  try {
+    const all = loadAllProfiles();
+    all[state.profileName] = {
+      xp: state.xp,
+      streak: state.streak,
+      unitStatus: state.unitStatus,
+      settings: state.settings,
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(all));
+    localStorage.setItem(LAST_PROFILE_KEY, state.profileName);
+  } catch (e) {
+    // localStorage unavailable (private browsing, disabled, etc.) - fail silently
+  }
+}
+
+function applyProfileData(saved) {
+  if (saved && typeof saved.xp === "number") state.xp = saved.xp;
+  if (saved && typeof saved.streak === "number") state.streak = saved.streak;
+  if (saved && saved.unitStatus && typeof saved.unitStatus === "object") {
+    state.unitStatus = { ...INITIAL_UNIT_STATUS, ...saved.unitStatus };
+  } else {
+    state.unitStatus = { ...INITIAL_UNIT_STATUS };
+  }
+  if (saved && saved.settings && typeof saved.settings === "object") {
+    state.settings = { ...state.settings, ...saved.settings };
+  }
+}
+
+// Where a profile currently "is" in the lesson path - the furthest unit
+// they've unlocked/reached. This is the only sense of "location" this
+// app has: progress through the on-device lesson path.
+function currentPositionLabel(unitStatus) {
+  const us = unitStatus || INITIAL_UNIT_STATUS;
+  let current = null;
+  UNITS.forEach((u) => {
+    const st = us[u.id];
+    if (st === "unlocked") current = u;
+    else if (st === "completed") current = u;
+  });
+  if (!current) return "Just getting started";
+  const st = us[current.id];
+  return st === "completed" && current.id === UNITS[UNITS.length - 1].id
+    ? `Finished ${current.title}: ${current.subtitle}`
+    : `${st === "completed" ? "Completed" : "On"} ${current.title}: ${current.subtitle}`;
+}
+
+function clearSavedProgress() {
+  if (!state.profileName) return;
+  try {
+    const all = loadAllProfiles();
+    delete all[state.profileName];
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(all));
+  } catch (e) {
+    // ignore
+  }
+}
+
+function loadLastProfileName() {
+  try {
+    return localStorage.getItem(LAST_PROFILE_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function selectProfile(rawName) {
+  const name = normalizeProfileName(rawName);
+  if (!name) return;
+  const all = loadAllProfiles();
+  state.profileName = name;
+  state.xp = 0;
+  state.streak = 3;
+  state.unitStatus = { ...INITIAL_UNIT_STATUS };
+  applyProfileData(all[name]);
+  try { localStorage.setItem(LAST_PROFILE_KEY, name); } catch (e) {}
+  state.screen = "home";
+  state.profileNameDraft = "";
+  render();
+}
+
+function switchProfile() {
+  state.screen = "profileEntry";
+  state.profileNameDraft = "";
+  state.editingProfileName = null;
+  state.confirmDeleteProfileName = null;
+  render();
+}
+
+/* ---- rename / delete profiles ---- */
+
+function startRenameProfile(name) {
+  state.editingProfileName = name;
+  state.renameDraft = name;
+  state.confirmDeleteProfileName = null;
+  render();
+}
+
+function cancelRenameProfile() {
+  state.editingProfileName = null;
+  render();
+}
+
+function confirmRenameProfile(oldName) {
+  const newName = normalizeProfileName(state.renameDraft);
+  state.editingProfileName = null;
+  if (!newName || newName === oldName) { render(); return; }
+  const all = loadAllProfiles();
+  if (all[newName]) {
+    alert("There's already a profile named \"" + newName + "\". Pick a different name.");
+    render();
+    return;
+  }
+  if (all[oldName]) {
+    all[newName] = all[oldName];
+    delete all[oldName];
+    try { localStorage.setItem(PROFILES_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  if (state.profileName === oldName) {
+    state.profileName = newName;
+    try { localStorage.setItem(LAST_PROFILE_KEY, newName); } catch (e) {}
+  }
+  render();
+}
+
+function startDeleteProfile(name) {
+  state.confirmDeleteProfileName = name;
+  state.editingProfileName = null;
+  render();
+}
+
+function cancelDeleteProfile() {
+  state.confirmDeleteProfileName = null;
+  render();
+}
+
+function confirmDeleteProfile(name) {
+  const all = loadAllProfiles();
+  delete all[name];
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(all));
+    if (loadLastProfileName() === name) localStorage.removeItem(LAST_PROFILE_KEY);
+  } catch (e) {}
+  state.confirmDeleteProfileName = null;
+  if (state.profileName === name) {
+    // deleting the currently active profile - drop back to name entry
+    state.profileName = null;
+    state.xp = 0;
+    state.streak = 3;
+    state.unitStatus = { ...INITIAL_UNIT_STATUS };
+    state.screen = "profileEntry";
+    state.profileNameDraft = "";
+  }
+  render();
+}
+
+/* ============================== ICONS (dependency-free glyphs) ============================== */
+
+const ICON = {
+  gear: "&#9881;", flame: "&#128293;", star: "&#9733;", starOutline: "&#9734;",
+  heartFull: "&#9829;", heartOutline: "&#9825;", lock: "&#128274;", play: "&#9654;",
+  check: "&#10003;", x: "&#10005;", chevronLeft: "&#8249;", reset: "&#8635;",
+  sparkles: "&#10024;",
+};
+
+/* ============================== RENDER HELPERS ============================== */
+
+function escapeAttr(str) {
+  return String(str).replace(/'/g, "&#39;");
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function morsePatternHtml(pattern, size) {
+  const cls = size === "lg" ? "morse-pattern morse-pattern-lg" : "morse-pattern";
+  const parts = pattern.split("").map((s) => {
+    if (s === " ") return '<span class="morse-gap"></span>';
+    return s === "-" ? '<span class="morse-dash"></span>' : '<span class="morse-dot"></span>';
+  });
+  return '<span class="' + cls + '">' + parts.join("") + "</span>";
+}
+
+function applyTheme() {
+  const app = document.getElementById("app");
+  const theme = THEMES[state.settings.theme];
+  const vars = { ...theme.vars };
+  if (state.settings.colorblindMode) {
+    vars["--correct"] = "#0074d9";
+    vars["--wrong"] = "#ff8800";
+    vars["--wrong-dark"] = "#e07600";
+  }
+  Object.entries(vars).forEach(([k, v]) => app.style.setProperty(k, v));
+  app.className = "app-shell" + (state.settings.reduceMotion ? " reduce-motion" : "");
+}
+
+/* ============================== SCREEN: PROFILE ENTRY ============================== */
+
+function renderProfileEntry() {
+  const all = loadAllProfiles();
+  const names = Object.keys(all).sort((a, b) =>
+    (all[b].savedAt || 0) - (all[a].savedAt || 0)
+  );
+
+  const knownHtml = names.length
+    ? `
+      <div class="profile-known-list">
+        <div class="learn-section-title" style="text-align:center">Continue as</div>
+        ${names.map((n) => renderProfileChip(n, all[n])).join("")}
+      </div>`
+    : "";
+
+  return `
+    <div class="screen profile-entry-screen">
+      <div class="path-header" style="margin-top:30px">
+        <div class="path-owl" style="margin:0 0 10px">${owlSvg(90, "happy")}</div>
+        <h1>Morse Master</h1>
+        <p>Enter your name to start or pick up where you left off.</p>
+      </div>
+      <input
+        type="text"
+        class="text-input"
+        style="text-transform:none; margin-top:10px"
+        placeholder="Your name"
+        value="${escapeAttr(state.profileNameDraft)}"
+        oninput="state.profileNameDraft = this.value"
+        onkeydown="if(event.key==='Enter') selectProfile(this.value)"
+        maxlength="40"
+        autofocus
+      />
+      <button class="big-btn primary-btn" style="margin-top:12px" onclick="selectProfile(state.profileNameDraft)">Continue</button>
+      ${knownHtml}
+    </div>`;
+}
+
+function renderProfileChip(name, p) {
+  if (state.confirmDeleteProfileName === name) {
+    return `
+      <div class="profile-chip profile-chip-confirm">
+        <span class="profile-chip-name">Delete "${escapeHtml(name)}"?</span>
+        <span class="profile-chip-meta">This removes their saved progress on this device. Can't be undone.</span>
+        <div class="profile-chip-actions">
+          <button class="big-btn danger-btn" style="padding:10px" onclick="confirmDeleteProfile('${escapeAttr(name)}')">Yes, delete</button>
+          <button class="big-btn ghost-btn" style="padding:10px; margin-top:0" onclick="cancelDeleteProfile()">Cancel</button>
+        </div>
+      </div>`;
+  }
+  if (state.editingProfileName === name) {
+    return `
+      <div class="profile-chip profile-chip-confirm">
+        <input
+          type="text"
+          class="text-input"
+          style="text-transform:none; padding:10px; font-size:15px"
+          value="${escapeAttr(state.renameDraft)}"
+          oninput="state.renameDraft = this.value"
+          onkeydown="if(event.key==='Enter') confirmRenameProfile('${escapeAttr(name)}')"
+          maxlength="40"
+          autofocus
+        />
+        <div class="profile-chip-actions">
+          <button class="big-btn primary-btn" style="padding:10px" onclick="confirmRenameProfile('${escapeAttr(name)}')">Save name</button>
+          <button class="big-btn ghost-btn" style="padding:10px; margin-top:0" onclick="cancelRenameProfile()">Cancel</button>
+        </div>
+      </div>`;
+  }
+  const pos = currentPositionLabel(p.unitStatus);
+  return `
+    <div class="profile-chip">
+      <button class="profile-chip-main" onclick="selectProfile('${escapeAttr(name)}')">
+        <span class="profile-chip-name">${escapeHtml(name)}</span>
+        <span class="profile-chip-meta">${ICON.star} ${p.xp || 0} XP &middot; ${escapeHtml(pos)}</span>
+      </button>
+      <div class="profile-chip-icons">
+        <button class="icon-btn profile-chip-icon-btn" aria-label="Rename ${escapeAttr(name)}" onclick="event.stopPropagation(); startRenameProfile('${escapeAttr(name)}')">&#9998;</button>
+        <button class="icon-btn profile-chip-icon-btn" aria-label="Delete ${escapeAttr(name)}" onclick="event.stopPropagation(); startDeleteProfile('${escapeAttr(name)}')">&#128465;</button>
+      </div>
+    </div>`;
+}
+
+/* ============================== SCREEN: HOME ============================== */
+
+function renderHome() {
+  const s = state;
+  let nodesHtml = "";
+  UNITS.forEach((unit, idx) => {
+    const status = s.unitStatus[unit.id];
+    const offset = Math.round(Math.sin(idx * 1.4) * 70);
+    let inner = "";
+    if (status === "locked") inner = ICON.lock;
+    else if (status === "unlocked") inner = ICON.play;
+    else inner = ICON.check;
+    nodesHtml += `
+      <div class="path-row">
+        <div class="path-node-wrap" style="transform: translateX(${offset}px)">
+          <button class="path-node ${status}" ${status === "locked" ? "disabled" : `onclick="openUnit(${unit.id})"`} aria-label="${unit.title}: ${unit.subtitle}">
+            ${inner}
+          </button>
+          <div class="path-node-label">
+            <strong>${unit.title}</strong>
+            <span>${unit.subtitle}</span>
+          </div>
+        </div>
+      </div>`;
+  });
+
+  return `
+    <div class="screen home-screen">
+      <div class="top-bar">
+        <div class="stat-pill streak-pill">${ICON.flame} <span>${s.streak}</span></div>
+        <div class="stat-pill xp-pill">${ICON.star} <span>${s.xp} XP</span></div>
+        <button class="icon-btn" onclick="openSettings()" aria-label="Settings">${ICON.gear}</button>
+      </div>
+      <div class="path-header">
+        <h1>Morse Master</h1>
+        <p>Learn Morse code, one beep at a time.</p>
+        <button class="profile-switch-link" onclick="switchProfile()">
+          ${escapeHtml(s.profileName || "")} &middot; ${escapeHtml(currentPositionLabel(s.unitStatus))} &middot; switch
+        </button>
+      </div>
+      <button class="big-btn primary-btn" onclick="openLearnScreen()">&#128214; Learn the Alphabet</button>
+      <div class="path-map">
+        ${nodesHtml}
+        <div class="path-owl">${owlSvg(90, "happy")}</div>
+      </div>
+    </div>`;
+}
+
+function owlSvg(size, mood) {
+  const eyeR = mood === "sad" ? 5 : 6.5;
+  const mouth =
+    mood === "sad"
+      ? '<path d="M40 68 Q50 60 60 68" stroke="#3c3c3c" stroke-width="3" fill="none" stroke-linecap="round" />'
+      : '<path d="M40 64 Q50 74 60 64" stroke="#3c3c3c" stroke-width="3" fill="none" stroke-linecap="round" />';
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
+      <ellipse cx="50" cy="58" rx="38" ry="34" fill="var(--primary)" />
+      <ellipse cx="50" cy="30" rx="30" ry="26" fill="var(--primary)" />
+      <circle cx="37" cy="30" r="13" fill="#fff" />
+      <circle cx="63" cy="30" r="13" fill="#fff" />
+      <circle cx="37" cy="30" r="${eyeR}" fill="#3c3c3c" />
+      <circle cx="63" cy="30" r="${eyeR}" fill="#3c3c3c" />
+      <path d="M50 34 L44 44 L56 44 Z" fill="var(--accent-dark)" />
+      ${mouth}
+      <ellipse cx="22" cy="60" rx="9" ry="14" fill="var(--primary-dark)" />
+      <ellipse cx="78" cy="60" rx="9" ry="14" fill="var(--primary-dark)" />
+    </svg>`;
+}
+
+function openSettings() { state.screen = "settings"; render(); }
+function openUnit(id) { state.introUnitId = id; render(); }
+function closeIntro() { state.introUnitId = null; render(); }
+
+/* ============================== MODAL: UNIT INTRO ============================== */
+
+function renderModal() {
+  if (!state.introUnitId) return "";
+  const unit = findUnit(state.introUnitId);
+  const status = state.unitStatus[unit.id];
+  const chips = unit.chars.map((c) => `<span class="unit-chip">${c}</span>`).join("");
+  return `
+    <div class="modal-backdrop" onclick="closeIntro()">
+      <div class="modal-card" onclick="event.stopPropagation()">
+        <button class="modal-close" onclick="closeIntro()" aria-label="Close">${ICON.x}</button>
+        ${owlSvg(64, "happy")}
+        <h2>${unit.title}</h2>
+        <p class="modal-subtitle">${unit.subtitle}</p>
+        <div class="unit-chip-row">${chips}</div>
+        <button class="big-btn primary-btn" onclick="startLesson()">
+          ${status === "completed" ? "Practice Again" : "Start Lesson"}
+        </button>
+      </div>
+    </div>`;
+}
+
+function startLesson() {
+  const unit = findUnit(state.introUnitId);
+  state.activeUnitId = unit.id;
+  state.mode = "unit";
+  state.exercises = generateLesson(unit);
+  state.exIndex = 0;
+  state.hearts = 5;
+  state.correctCount = 0;
+  state.exState = "answering";
+  state.failed = false;
+  state.typed = "";
+  state.selectedOption = null;
+  state.pattern = "";
+  state.autoPlayedKey = null;
+  state.wrongItemsThisRun = [];
+  state.introUnitId = null;
+  state.screen = "lesson";
+  render();
+}
+
+function exitLesson() { state.screen = "home"; render(); }
+
+/* ============================== SCREEN: LEARN + PLACEMENT TEST ============================== */
+
+function openLearnScreen() { state.screen = "learn"; render(); }
+
+function renderLearn() {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const numbers = "0123456789".split("");
+
+  const makeChips = (items) => items.map((item) => {
+    const pattern = toMorse(item);
+    return `
+      <button class="learn-chip" onclick="playMorse('${item}')" aria-label="${item}, Morse ${pattern}">
+        <span class="learn-chip-letter">${item}</span>
+        ${morsePatternHtml(pattern)}
+      </button>`;
+  }).join("");
+
+  return `
+    <div class="screen">
+      <div class="settings-top-bar">
+        <button class="icon-btn" onclick="goHome()" aria-label="Back">${ICON.chevronLeft}</button>
+        <h2>Learn the Alphabet</h2>
+        <div style="width:22px"></div>
+      </div>
+      <p style="text-align:center;color:var(--muted);margin:0 0 10px;">Tap a character to hear its Morse code.</p>
+
+      <div class="learn-section-title">Alphabet — A to Z</div>
+      <div class="learn-grid">${makeChips(alphabet)}</div>
+
+      <div class="learn-section-title">Numbers — 0 to 9</div>
+      <div class="learn-grid learn-numbers">${makeChips(numbers)}</div>
+
+      <button class="big-btn primary-btn" onclick="startPlacementTest()">Take the Test</button>
+    </div>`;
+}
+
+function startPlacementTest() {
+  state.mode = "placement";
+  state.activeUnitId = null;
+  state.exercises = buildPlacementExercises();
+  state.exIndex = 0;
+  state.hearts = 5;
+  state.correctCount = 0;
+  state.exState = "answering";
+  state.failed = false;
+  state.typed = "";
+  state.selectedOption = null;
+  state.pattern = "";
+  state.autoPlayedKey = null;
+  state.wrongItemsThisRun = [];
+  state.screen = "lesson";
+  render();
+}
+
+function renderTestResults() {
+  const t = state.testScore;
+  const pct = Math.round((t.correct / t.total) * 100);
+  const hasWeak = t.wrongItems.length > 0;
+  const wrongChips = t.wrongItems.map((i) => `<span class="unit-chip">${i}</span>`).join("");
+  return `
+    <div class="screen complete-screen">
+      ${owlSvg(100, "happy")}
+      <h1>Test Complete!</h1>
+      <p class="complete-sub">You got ${t.correct} / ${t.total} correct (${pct}%)</p>
+      ${
+        hasWeak
+          ? `<p style="font-weight:700;margin:10px 0 6px;">Needs a bit more practice:</p>
+             <div class="unit-chip-row">${wrongChips}</div>`
+          : `<p style="font-weight:700;">Perfect score! &#127881;</p>`
+      }
+      <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:14px;">
+        ${hasWeak ? `<button class="big-btn primary-btn" onclick="startWeakPracticeFromResults()">Practice Weak Spots</button>` : ""}
+        <button class="big-btn ${hasWeak ? "ghost-btn" : "primary-btn"}" onclick="goHome()">Back to Home</button>
+      </div>
+    </div>`;
+}
+
+function startWeakPracticeFromResults() {
+  state.weakItems = state.testScore.wrongItems.slice();
+  startWeakPractice();
+}
+
+function startWeakPractice() {
+  state.mode = "weakpractice";
+  state.activeUnitId = null;
+  state.exercises = generateLesson({ chars: state.weakItems }, FULL_ALPHANUM);
+  state.exIndex = 0;
+  state.hearts = 5;
+  state.correctCount = 0;
+  state.exState = "answering";
+  state.failed = false;
+  state.typed = "";
+  state.selectedOption = null;
+  state.pattern = "";
+  state.autoPlayedKey = null;
+  state.wrongItemsThisRun = [];
+  state.screen = "lesson";
+  render();
+}
+
+/* ============================== SCREEN: LESSON ============================== */
+
+function currentExercise() { return state.exercises[state.exIndex]; }
+
+function renderLesson() {
+  const ex = currentExercise();
+  const progress = state.exIndex / state.exercises.length;
+  const answered = state.exState !== "answering";
+
+  let tagLabel = "";
+  if (state.mode === "unit") {
+    const unit = findUnit(state.activeUnitId);
+    tagLabel = unit.title + " &middot; " + unit.subtitle;
+  } else if (state.mode === "placement") {
+    tagLabel = "Placement Test &middot; Letters &amp; Numbers";
+  } else if (state.mode === "weakpractice") {
+    tagLabel = "Practice &middot; Your Weak Spots";
+  }
+
+  let heartsHtml = "";
+  if (!state.settings.heartsOn) {
+    heartsHtml = `<div class="hearts-infinite"><span class="heart-icon heart-full">${ICON.heartFull}</span><span>&infin;</span></div>`;
+  } else {
+    let h = "";
+    for (let i = 0; i < 5; i++) {
+      h += `<span class="heart-icon ${i < state.hearts ? "heart-full" : "heart-empty"}">${i < state.hearts ? ICON.heartFull : ICON.heartOutline}</span>`;
+    }
+    heartsHtml = `<div class="hearts-row">${h}</div>`;
+  }
+
+  let flashHtml = "";
+  if (state.flashKind) {
+    flashHtml = `<div class="flash-overlay flash-${state.flashKind}"></div>`;
+  }
+
+  let feedbackHtml = "";
+  if (answered) {
+    const isMorseAnswer = /^[.\- ]+$/.test(state.lastCorrectAnswer || "");
+    let answerHtml = "";
+    if (state.exState === "wrong") {
+      answerHtml = `<div class="feedback-answer">Correct answer: ${
+        isMorseAnswer ? morsePatternHtml(state.lastCorrectAnswer) : `<span class="feedback-answer-text">${state.lastCorrectAnswer}</span>`
+      }</div>`;
+    }
+    feedbackHtml = `
+      <div class="feedback-bar feedback-${state.exState}">
+        <div class="feedback-text"><strong>${state.quipText}</strong>${answerHtml}</div>
+        <button class="big-btn ${state.exState === "correct" ? "primary-btn" : "wrong-continue-btn"}" onclick="continueExercise()">Continue</button>
+      </div>`;
+  }
+
+  return `
+    <div class="screen lesson-screen">
+      ${flashHtml}
+      <div class="lesson-top-bar">
+        <button class="icon-btn" onclick="exitLesson()" aria-label="Exit lesson">${ICON.x}</button>
+        <div class="progress-track"><div class="progress-fill" style="width:${progress * 100}%"></div></div>
+        ${heartsHtml}
+      </div>
+      <div class="lesson-unit-tag">${tagLabel}</div>
+      <div id="exerciseBody">${renderExerciseBody(ex, answered)}</div>
+      ${feedbackHtml}
+    </div>`;
+}
+
+function renderExerciseBody(ex, answered) {
+  if (ex.type === "multiple-choice") {
+    let opts = "";
+    ex.options.forEach((opt) => {
+      let cls = "option-btn";
+      if (answered && opt === ex.correct) cls += " correct";
+      else if (answered && opt === state.selectedOption) cls += " wrong";
+      opts += `<button class="${cls}" ${answered ? "disabled" : `onclick="submitChoice('${escapeAttr(opt)}')"`}>${opt}</button>`;
+    });
+    return `
+      <div class="exercise-body">
+        <p class="exercise-instruction">Listen, then choose the right answer</p>
+        <button id="replayBtn" class="replay-btn ${state.isPlayingMorse ? "playing" : ""}" onclick="replayCurrent()" ${state.isPlayingMorse ? "disabled" : ""}>${ICON.play}</button>
+        <div class="option-grid">${opts}</div>
+      </div>`;
+  }
+
+  if (ex.type === "tap-match") {
+    let opts = "";
+    ex.options.forEach((opt) => {
+      let cls = "option-btn pattern-option";
+      if (answered && opt === ex.correct) cls += " correct";
+      else if (answered && opt === state.selectedOption) cls += " wrong";
+      opts += `<button class="${cls}" ${answered ? "disabled" : `onclick="submitChoice('${escapeAttr(opt)}')"`}>${morsePatternHtml(opt)}</button>`;
+    });
+    return `
+      <div class="exercise-body">
+        <p class="exercise-instruction">Tap the matching pattern for:</p>
+        <div class="prompt-letter">${ex.item}</div>
+        <div class="option-grid">${opts}</div>
+      </div>`;
+  }
+
+  if (ex.type === "listen-type") {
+    const cls = answered ? (state.exState === "correct" ? "correct" : "wrong") : "";
+    return `
+      <div class="exercise-body">
+        <p class="exercise-instruction">Listen and type what you hear</p>
+        <button id="replayBtn" class="replay-btn ${state.isPlayingMorse ? "playing" : ""}" onclick="replayCurrent()" ${state.isPlayingMorse ? "disabled" : ""}>${ICON.play}</button>
+        <input id="typedInput" class="text-input ${cls}" value="${escapeAttr(state.typed)}"
+          oninput="state.typed=this.value" onkeydown="if(event.key==='Enter') submitTyped();"
+          placeholder="Type here..." ${answered ? "disabled" : ""} autofocus />
+        ${answered ? "" : '<button class="big-btn primary-btn" id="checkBtn" onclick="submitTyped()">Check</button>'}
+      </div>`;
+  }
+
+  // encode
+  const canSpace = ex.item.length > 1;
+  return `
+    <div class="exercise-body">
+      <p class="exercise-instruction">Build the Morse pattern for:</p>
+      <div class="prompt-letter">${ex.item}</div>
+      <div id="patternDisplay" class="pattern-display ${answered ? (state.exState === "correct" ? "correct" : "wrong") : ""}">
+        ${state.pattern ? morsePatternHtml(state.pattern, "lg") : '<span class="pattern-placeholder">tap dots &amp; dashes below</span>'}
+      </div>
+      ${
+        answered
+          ? ""
+          : `<div class="encode-btn-row">
+              <button class="encode-btn dot-btn" onclick="addSymbol('.')"><span class="dot-shape"></span><small>dot</small></button>
+              <button class="encode-btn dash-btn" onclick="addSymbol('-')"><span class="dash-shape"></span><small>dash</small></button>
+              ${canSpace ? `<button class="encode-btn gap-btn" onclick="addSymbol(' ')"><span>&#9251;</span><small>letter gap</small></button>` : ""}
+              <button class="encode-btn back-btn" onclick="backspaceSymbol()"><span class="eraser-glyph">&#9003;</span><small>delete</small></button>
+            </div>
+            <button class="big-btn primary-btn" id="checkBtn" ${state.pattern ? "" : "disabled"} onclick="submitEncode()">Check</button>`
+      }
+    </div>`;
+}
+
+function replayCurrent() {
+  playMorse(currentExercise().item);
+}
+
+function maybeAutoPlay() {
+  const ex = currentExercise();
+  if (!ex) return;
+  if (state.settings.autoPlayOn && (ex.type === "listen-type" || ex.type === "multiple-choice") && state.autoPlayedKey !== ex.key) {
+    state.autoPlayedKey = ex.key;
+    setTimeout(() => playMorse(ex.item), 350);
+  }
+}
+
+function submitChoice(opt) {
+  if (state.exState !== "answering") return;
+  state.selectedOption = opt;
+  const ex = currentExercise();
+  handleAnswer(opt === ex.correct);
+}
+
+function submitTyped() {
+  if (state.exState !== "answering") return;
+  const typedVal = (document.getElementById("typedInput") || {}).value ?? state.typed;
+  if (!typedVal || !typedVal.trim()) return;
+  state.typed = typedVal.trim().toUpperCase();
+  const ex = currentExercise();
+  handleAnswer(state.typed === ex.correct.toUpperCase());
+}
+
+function addSymbol(sym) {
+  if (state.exState !== "answering") return;
+  if (sym === "." || sym === "-") playSymbol(sym);
+  state.pattern += sym;
+  const disp = document.getElementById("patternDisplay");
+  if (disp) disp.innerHTML = state.pattern ? morsePatternHtml(state.pattern, "lg") : '<span class="pattern-placeholder">tap dots &amp; dashes below</span>';
+  const btn = document.getElementById("checkBtn");
+  if (btn) btn.disabled = !state.pattern;
+}
+
+function backspaceSymbol() {
+  if (state.exState !== "answering") return;
+  state.pattern = state.pattern.slice(0, -1);
+  const disp = document.getElementById("patternDisplay");
+  if (disp) disp.innerHTML = state.pattern ? morsePatternHtml(state.pattern, "lg") : '<span class="pattern-placeholder">tap dots &amp; dashes below</span>';
+  const btn = document.getElementById("checkBtn");
+  if (btn) btn.disabled = !state.pattern;
+}
+
+function submitEncode() {
+  if (state.exState !== "answering" || !state.pattern) return;
+  const ex = currentExercise();
+  handleAnswer(state.pattern === ex.correct);
+}
+
+function handleAnswer(isCorrect) {
+  const ex = currentExercise();
+  if (isCorrect) {
+    playSfx("correct");
+    state.exState = "correct";
+    state.correctCount += 1;
+    state.quipText = randomOf(ENCOURAGEMENTS_CORRECT);
+    state.flashKind = "correct";
+  } else {
+    playSfx("wrong");
+    state.exState = "wrong";
+    state.quipText = randomOf(ENCOURAGEMENTS_WRONG);
+    state.flashKind = "wrong";
+    state.lastCorrectAnswer = ex.correct;
+    if (!state.wrongItemsThisRun.includes(ex.item)) state.wrongItemsThisRun.push(ex.item);
+    if (state.settings.heartsOn) {
+      state.hearts -= 1;
+      if (state.hearts <= 0) state.failed = true;
+    }
+  }
+  render();
+  setTimeout(() => {
+    state.flashKind = null;
+    const overlay = document.querySelector(".flash-overlay");
+    if (overlay) overlay.remove();
+  }, 500);
+}
+
+function continueExercise() {
+  if (state.exState === "wrong" && state.settings.heartsOn && state.failed) {
+    finishLesson({ failed: true });
+    return;
+  }
+  if (state.exIndex + 1 >= state.exercises.length) {
+    finishLesson({ failed: false, correctCount: state.correctCount, total: state.exercises.length });
+    return;
+  }
+  state.exIndex += 1;
+  state.exState = "answering";
+  state.selectedOption = null;
+  state.typed = "";
+  state.pattern = "";
+  render();
+}
+
+function finishLesson({ failed, correctCount, total }) {
+  if (failed) {
+    state.screen = "failed";
+    render();
+    return;
+  }
+  const accuracy = Math.round((correctCount / total) * 100);
+  const xpEarned = correctCount * 10 + 10;
+  state.xp += xpEarned;
+  if (!state.streakUpdatedThisSession) {
+    state.streak += 1;
+    state.streakUpdatedThisSession = true;
+  }
+
+  if (state.mode === "unit") {
+    const idx = UNITS.findIndex((u) => u.id === state.activeUnitId);
+    state.unitStatus[state.activeUnitId] = "completed";
+    const nextUnit = UNITS[idx + 1];
+    if (nextUnit && state.unitStatus[nextUnit.id] === "locked") state.unitStatus[nextUnit.id] = "unlocked";
+    playSfx("complete");
+    state.lastStats = { xpEarned, accuracy };
+    state.screen = "complete";
+  } else if (state.mode === "placement") {
+    playSfx("complete");
+    state.testScore = { correct: correctCount, total, wrongItems: [...new Set(state.wrongItemsThisRun)] };
+    state.screen = "testResults";
+  } else if (state.mode === "weakpractice") {
+    playSfx("complete");
+    state.lastStats = { xpEarned, accuracy };
+    state.screen = "complete";
+  }
+  render();
+}
+
+function retryFailedLesson() {
+  if (state.mode === "unit") {
+    const unit = findUnit(state.activeUnitId);
+    state.exercises = generateLesson(unit);
+  } else if (state.mode === "placement") {
+    state.exercises = buildPlacementExercises();
+  } else if (state.mode === "weakpractice") {
+    state.exercises = generateLesson({ chars: state.weakItems }, FULL_ALPHANUM);
+  }
+  state.exIndex = 0;
+  state.hearts = 5;
+  state.correctCount = 0;
+  state.exState = "answering";
+  state.failed = false;
+  state.typed = "";
+  state.selectedOption = null;
+  state.pattern = "";
+  state.autoPlayedKey = null;
+  state.wrongItemsThisRun = [];
+  state.screen = "lesson";
+  render();
+}
+
+function goHome() { state.screen = "home"; render(); }
+
+/* ============================== SCREEN: COMPLETE / FAILED ============================== */
+
+function renderComplete() {
+  const stats = state.lastStats;
+  const heading = state.mode === "weakpractice" ? "Practice Complete!" : "Lesson Complete!";
+  return `
+    <div class="screen complete-screen">
+      <div class="confetti-wrap">${ICON.sparkles}</div>
+      ${owlSvg(100, "happy")}
+      <h1>${heading}</h1>
+      <p class="complete-sub">${stats.accuracy === 100 ? "Perfect run!" : "Great work!"}</p>
+      <div class="stats-row">
+        <div class="stat-card"><span class="stat-value">+${stats.xpEarned}</span><span class="stat-label">XP</span></div>
+        <div class="stat-card"><span class="stat-value">${stats.accuracy}%</span><span class="stat-label">Accuracy</span></div>
+      </div>
+      <button class="big-btn primary-btn" onclick="goHome()">Continue</button>
+    </div>`;
+}
+
+function renderFailed() {
+  return `
+    <div class="screen complete-screen">
+      ${owlSvg(100, "sad")}
+      <h1>Out of Hearts!</h1>
+      <p class="complete-sub">Don't worry &mdash; practice makes perfect.</p>
+      <button class="big-btn primary-btn" onclick="retryFailedLesson()">Try Again</button>
+      <button class="big-btn ghost-btn" onclick="goHome()">Back to Home</button>
+    </div>`;
+}
+
+/* ============================== SCREEN: SETTINGS ============================== */
+
+function closeSettings() { state.screen = "home"; render(); }
+
+function toggleSetting(key) {
+  state.settings[key] = !state.settings[key];
+  render();
+}
+
+function setWpm(val) {
+  state.settings.wpm = Number(val);
+  const desc = document.getElementById("speedDesc");
+  if (desc) desc.textContent = speedLabel(state.settings.wpm) + " \u00b7 " + state.settings.wpm + " WPM";
+}
+
+function speedLabel(wpm) { return wpm <= 12 ? "Slow" : wpm <= 22 ? "Medium" : "Fast"; }
+
+function setBeepPitch(p) { state.settings.beepPitch = p; render(); }
+function setTheme(key) { state.settings.theme = key; render(); }
+
+function startResetConfirm() { state.confirmingReset = true; render(); }
+function cancelResetConfirm() { state.confirmingReset = false; render(); }
+function confirmReset() {
+  state.xp = 0;
+  state.streak = 0;
+  state.streakUpdatedThisSession = false;
+  state.unitStatus = { ...INITIAL_UNIT_STATUS };
+  state.confirmingReset = false;
+  state.screen = "home";
+  clearSavedProgress();
+  render();
+}
+
+function renderSettings() {
+  const s = state.settings;
+  const themeButtons = Object.entries(THEMES)
+    .map(([key, theme]) => {
+      const dots = theme.swatch.map((c) => `<span class="theme-swatch-dot" style="background:${c}"></span>`).join("");
+      return `
+        <button class="theme-swatch-btn ${s.theme === key ? "active" : ""}" onclick="setTheme('${key}')">
+          <span class="theme-swatch-preview">${dots}</span>
+          <span class="theme-swatch-label">${theme.label}</span>
+          ${s.theme === key ? `<span class="theme-check">${ICON.check}</span>` : ""}
+        </button>`;
+    })
+    .join("");
+
+  const pitchButtons = [
+    { key: "low", label: "Low" },
+    { key: "mid", label: "Medium" },
+    { key: "high", label: "High" },
+  ]
+    .map((p) => `<button class="pitch-btn ${s.beepPitch === p.key ? "active" : ""}" onclick="setBeepPitch('${p.key}')">${p.label}</button>`)
+    .join("");
+
+  const resetSection = state.confirmingReset
+    ? `<div class="confirm-box">
+         <p>Are you sure? This can't be undone.</p>
+         <div class="confirm-actions">
+           <button class="big-btn danger-btn" onclick="confirmReset()">Yes, reset</button>
+           <button class="big-btn ghost-btn" onclick="cancelResetConfirm()">Cancel</button>
+         </div>
+       </div>`
+    : `<button class="big-btn danger-btn" onclick="startResetConfirm()">${ICON.reset} Reset Progress</button>`;
+
+  function toggleBtn(key, onIcon) {
+    return `<button class="toggle ${s[key] ? "on" : "off"}" onclick="toggleSetting('${key}')" aria-label="Toggle ${key}">
+      <span class="toggle-knob">${s[key] ? onIcon || "" : ""}</span>
+    </button>`;
+  }
+
+  return `
+    <div class="screen settings-screen">
+      <div class="settings-top-bar">
+        <button class="icon-btn" onclick="closeSettings()" aria-label="Back">${ICON.chevronLeft}</button>
+        <h2>Settings</h2>
+        <div style="width:22px"></div>
+      </div>
+      <div class="settings-list">
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Morse beeps</span>
+            <span class="settings-row-desc">Play sound for Morse code exercises</span>
+          </div>
+          ${toggleBtn("morseSoundOn")}
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Sound effects</span>
+            <span class="settings-row-desc">Correct / wrong dings</span>
+          </div>
+          ${toggleBtn("uiSfxOn")}
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Autoplay audio</span>
+            <span class="settings-row-desc">Automatically play the sound on listening exercises</span>
+          </div>
+          ${toggleBtn("autoPlayOn")}
+        </div>
+
+        <div class="settings-row column">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Playback speed</span>
+            <span class="settings-row-desc" id="speedDesc">${speedLabel(s.wpm)} &middot; ${s.wpm} WPM</span>
+          </div>
+          <input type="range" min="8" max="32" step="1" value="${s.wpm}" class="speed-slider" oninput="setWpm(this.value)" />
+          <div class="speed-labels"><span>Slow</span><span>Medium</span><span>Fast</span></div>
+        </div>
+
+        <div class="settings-row column">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Beep pitch</span>
+            <span class="settings-row-desc">Tone of the Morse beeps</span>
+          </div>
+          <div class="pitch-row">${pitchButtons}</div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Hearts</span>
+            <span class="settings-row-desc">Lose a heart on a wrong answer</span>
+          </div>
+          ${toggleBtn("heartsOn")}
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Colorblind-friendly colors</span>
+            <span class="settings-row-desc">Use blue/orange instead of green/red for feedback</span>
+          </div>
+          ${toggleBtn("colorblindMode")}
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Reduce motion</span>
+            <span class="settings-row-desc">Turn off pulsing, shaking, and other animations</span>
+          </div>
+          ${toggleBtn("reduceMotion")}
+        </div>
+
+        <div class="settings-row column">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Theme</span>
+            <span class="settings-row-desc">Choose your app colors</span>
+          </div>
+          <div class="theme-grid">${themeButtons}</div>
+        </div>
+
+        <div class="settings-row column">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Profile</span>
+            <span class="settings-row-desc">Signed in as ${escapeHtml(state.profileName || "")}</span>
+          </div>
+          ${
+            state.editingProfileName === state.profileName
+              ? `<div class="confirm-box">
+                   <input
+                     type="text"
+                     class="text-input"
+                     style="text-transform:none; padding:10px; font-size:15px; margin-bottom:10px"
+                     value="${escapeAttr(state.renameDraft)}"
+                     oninput="state.renameDraft = this.value"
+                     onkeydown="if(event.key==='Enter') confirmRenameProfile('${escapeAttr(state.profileName)}')"
+                     maxlength="40"
+                     autofocus
+                   />
+                   <div class="confirm-actions">
+                     <button class="big-btn primary-btn" onclick="confirmRenameProfile('${escapeAttr(state.profileName)}')">Save name</button>
+                     <button class="big-btn ghost-btn" onclick="cancelRenameProfile()">Cancel</button>
+                   </div>
+                 </div>`
+              : state.confirmDeleteProfileName === state.profileName
+              ? `<div class="confirm-box">
+                   <p>Delete "${escapeHtml(state.profileName)}" and all their saved progress on this device?</p>
+                   <div class="confirm-actions">
+                     <button class="big-btn danger-btn" onclick="confirmDeleteProfile('${escapeAttr(state.profileName)}')">Yes, delete</button>
+                     <button class="big-btn ghost-btn" onclick="cancelDeleteProfile()">Cancel</button>
+                   </div>
+                 </div>`
+              : `<div class="profile-settings-actions">
+                   <button class="ghost-btn" style="margin:0; width:auto; padding:8px 14px" onclick="switchProfile()">Switch</button>
+                   <button class="ghost-btn" style="margin:0; width:auto; padding:8px 14px" onclick="startRenameProfile(state.profileName)">Rename</button>
+                   <button class="ghost-btn" style="margin:0; width:auto; padding:8px 14px; color:var(--wrong); border-color:var(--wrong)" onclick="startDeleteProfile(state.profileName)">Delete</button>
+                 </div>`
+          }
+        </div>
+
+        <div class="settings-row column">
+          <div class="settings-row-text">
+            <span class="settings-row-title">Reset progress</span>
+            <span class="settings-row-desc">Wipe XP, streak, and unit progress</span>
+          </div>
+          ${resetSection}
+        </div>
+
+      </div>
+    </div>`;
+}
+
+/* ============================== MAIN RENDER ============================== */
+
+function render() {
+  applyTheme();
+  const app = document.getElementById("app");
+  let html = "";
+  if (state.screen === "profileEntry") html = renderProfileEntry();
+  else if (state.screen === "home") html = renderHome();
+  else if (state.screen === "settings") html = renderSettings();
+  else if (state.screen === "lesson") html = renderLesson();
+  else if (state.screen === "complete") html = renderComplete();
+  else if (state.screen === "failed") html = renderFailed();
+  else if (state.screen === "learn") html = renderLearn();
+  else if (state.screen === "testResults") html = renderTestResults();
+  html += renderModal();
+  app.innerHTML = html;
+  if (state.screen === "lesson") maybeAutoPlay();
+  saveProgress();
+}
+
+state.profileNameDraft = loadLastProfileName();
+render();
+</script>
+</body>
+</html>
